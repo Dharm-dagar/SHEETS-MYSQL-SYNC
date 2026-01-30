@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Google Authentication Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .card {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+        }
+        .status {
+            padding: 15px;
+            border-radius: 6px;
+            margin: 20px 0;
+        }
+        .status.warning {
+            background: #fff3cd;
+            border: 2px solid #ffc107;
+            color: #856404;
+        }
+        .status.success {
+            background: #d4edda;
+            border: 2px solid #28a745;
+            color: #155724;
+        }
+        .status.error {
+            background: #f8d7da;
+            border: 2px solid #dc3545;
+            color: #721c24;
+        }
+        button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+            width: 100%;
+            margin-top: 20px;
+        }
+        button:hover {
+            background: #5568d3;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .info {
+            background: #e7f3ff;
+            padding: 15px;
+            border-radius: 6px;
+            margin: 20px 0;
+            border-left: 4px solid #2196F3;
+        }
+        .code {
+            background: #f4f4f4;
+            padding: 10px;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 14px;
+            overflow-x: auto;
+        }
+        .step {
+            margin: 15px 0;
+            padding-left: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>🔐 Google Authentication Setup</h1>
+        
+        <div id="status" class="status warning">
+            <strong>⚠️ Not Authenticated</strong>
+            <p>You need to authenticate with Google to use the sync system.</p>
+        </div>
+
+        <div class="info">
+            <h3>Prerequisites:</h3>
+            <div class="step">
+                <strong>1.</strong> Google OAuth credentials configured in <code>.env</code>
+            </div>
+            <div class="step">
+                <strong>2.</strong> Server running at <code>http://localhost:3000</code>
+            </div>
+            <div class="step">
+                <strong>3.</strong> Redirect URI: <code>http://localhost:3000/api/auth/google/callback</code>
+            </div>
+        </div>
+
+        <button id="authBtn" onclick="startAuth()">
+            🚀 Connect Google Account
+        </button>
+
+        <div id="debug" style="margin-top: 20px; font-size: 12px; color: #666;"></div>
+
+        <div class="info" style="margin-top: 30px;">
+            <h3>What happens when you click?</h3>
+            <ol>
+                <li>You'll be redirected to Google login</li>
+                <li>Grant permission to access Google Sheets</li>
+                <li>Google redirects back to the app</li>
+                <li>Sync system can now access your sheets!</li>
+            </ol>
+        </div>
+
+        <div class="info">
+            <h3>Troubleshooting:</h3>
+            <p><strong>If button is disabled:</strong></p>
+            <ul>
+                <li>Check <code>.env</code> has GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET</li>
+                <li>Make sure server is running: <code>npm start</code></li>
+                <li>Verify: <code>curl http://localhost:3000/api/health</code></li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:3000/api';
+
+        // Check if we're back from auth
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('auth') === 'success') {
+            document.getElementById('status').className = 'status success';
+            document.getElementById('status').innerHTML = `
+                <strong>✅ Authentication Successful!</strong>
+                <p>You are now authenticated with Google.</p>
+                <p><a href="/">← Back to Dashboard</a></p>
+            `;
+            document.getElementById('authBtn').textContent = 'Re-authenticate';
+        } else if (urlParams.get('auth') === 'failed') {
+            const error = urlParams.get('error') || 'Unknown error';
+            document.getElementById('status').className = 'status error';
+            document.getElementById('status').innerHTML = `
+                <strong>❌ Authentication Failed</strong>
+                <p>Error: ${error}</p>
+                <p>Please try again or check your OAuth configuration.</p>
+            `;
+        }
+
+        // Check if Google OAuth is configured
+        async function checkConfig() {
+            try {
+                const response = await fetch(`${API_URL}/auth/google/url`);
+                const data = await response.json();
+                
+                if (response.ok && data.url) {
+                    document.getElementById('debug').innerHTML = '✅ Google OAuth is configured';
+                    return true;
+                } else {
+                    throw new Error('OAuth not configured');
+                }
+            } catch (error) {
+                document.getElementById('status').className = 'status error';
+                document.getElementById('status').innerHTML = `
+                    <strong>❌ Configuration Error</strong>
+                    <p>Google OAuth credentials are not configured in your .env file.</p>
+                    <p>Please add:</p>
+                    <div class="code">
+GOOGLE_CLIENT_ID=your_client_id_here
+GOOGLE_CLIENT_SECRET=your_client_secret_here
+GOOGLE_REDIRECT_URI=http://localhost:3000/api/auth/google/callback
+                    </div>
+                `;
+                document.getElementById('authBtn').disabled = true;
+                document.getElementById('debug').innerHTML = '❌ Server error: ' + error.message;
+                return false;
+            }
+        }
+
+        async function startAuth() {
+            try {
+                document.getElementById('authBtn').disabled = true;
+                document.getElementById('authBtn').textContent = 'Loading...';
+                
+                const response = await fetch(`${API_URL}/auth/google/url`);
+                const data = await response.json();
+                
+                if (data.url) {
+                    // Redirect to Google OAuth
+                    window.location.href = data.url;
+                } else {
+                    throw new Error('No auth URL returned');
+                }
+            } catch (error) {
+                alert('Error: ' + error.message);
+                document.getElementById('authBtn').disabled = false;
+                document.getElementById('authBtn').textContent = '🚀 Connect Google Account';
+            }
+        }
+
+        // Check configuration on page load
+        checkConfig();
+    </script>
+</body>
+</html>
